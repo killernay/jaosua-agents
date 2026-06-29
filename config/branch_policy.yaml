@@ -1,0 +1,28 @@
+# Branch-policy configuration  (PRD §9 P2.11, §10.4 #6)
+#
+# In the reference system this policy lived under settings.yaml:branch_policy,
+# but NO config was ever shipped -> every query SystemExit'd and the guardrail
+# was silently OFF. This file fixes that: a committed, working default plus a
+# health check (lib/branch_policy.sh:branch_policy_health) that warns loudly when
+# the policy is absent or empty.
+#
+# This module is DETECTION-ONLY. It never deletes, pushes, or merges a branch.
+# It reports local + remote branches that drift from policy. (CLAUDE.md D003/D004.)
+
+# Branches that are allowed to live forever. allowed_long_lived[0] is the primary.
+allowed_long_lived:
+  - main
+
+# Regex (bash `=~`) for branches that are EXPECTED to be short-lived. Branches
+# matching this that age past max_age_seconds are flagged as stale; non-matching
+# aged branches are flagged as drift. Informational only — nothing is deleted.
+short_lived_pattern: '^(feature|fix|hotfix|bugfix|chore)/'
+
+# A branch not in allowed_long_lived is "drifted" once its last commit is older
+# than this many seconds. Default: 14 days.
+max_age_seconds: 1209600
+
+# Repos to scan. "." resolves to this project's root. Entries may be absolute
+# paths to other local repos.
+monitored_repos:
+  - .
