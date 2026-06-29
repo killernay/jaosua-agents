@@ -18,6 +18,15 @@ AGENT_ID="${JAOSUA_HOOK_AGENT_ID:-$(tmux display-message -t "${TMUX_PANE:-}" -p 
 if [ -z "$AGENT_ID" ]; then echo '{}'; exit 0; fi
 
 INPUT="$(cat || true)"
+
+# M5: loop-break. If we are re-entering because our own previous run kept the turn
+# open (stop_hook_active), exit immediately — never re-process, never infinite-block.
+ACTIVE="$(printf '%s' "$INPUT" | "$PY" -c 'import sys,json
+try: d=json.loads(sys.stdin.read() or "{}")
+except Exception: d={}
+print("1" if (isinstance(d,dict) and d.get("stop_hook_active")) else "0")' 2>/dev/null || echo 0)"
+if [ "$ACTIVE" = "1" ]; then echo '{}'; exit 0; fi
+
 MSG="$(printf '%s' "$INPUT" | "$PY" -c 'import sys,json
 try:
     d = json.loads(sys.stdin.read() or "{}")

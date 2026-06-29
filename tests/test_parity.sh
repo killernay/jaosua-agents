@@ -10,6 +10,9 @@ cd "$ROOT"
 . lib/cli_adapter.sh
 # shellcheck source=../lib/escalation.sh
 . lib/escalation.sh
+__WATCHER_TESTING__=1
+# shellcheck source=../scripts/inbox_watcher.sh
+. scripts/inbox_watcher.sh
 
 fail=0
 ok()   { printf '  ok: %s\n' "$1"; }
@@ -26,6 +29,18 @@ yaml_field() { "$PY" - "$1" "$2" <<'PYEOF'
 import sys, yaml
 with open(sys.argv[1]) as f: d = yaml.safe_load(f) or {}
 print(d.get(sys.argv[2], ""))
+PYEOF
+}
+count_type() { "$PY" - "$1" "$2" <<'PYEOF'
+import sys, yaml
+with open(sys.argv[1]) as f: d = yaml.safe_load(f) or {}
+print(sum(1 for m in (d.get("messages") or []) if m.get("type") == sys.argv[2]))
+PYEOF
+}
+count_prefix() { "$PY" - "$1" "$2" <<'PYEOF'
+import sys, yaml
+with open(sys.argv[1]) as f: d = yaml.safe_load(f) or {}
+print(sum(1 for m in (d.get("messages") or []) if str(m.get("content","")).startswith(sys.argv[2])))
 PYEOF
 }
 
@@ -71,11 +86,38 @@ PYEOF
 )"
 eq "$COUNT" "3" "all 3 concurrent messages present, file valid YAML"
 
-echo "== pending (need the watcher daemon) =="
-for m in "M1 idle-flag persists through nudge" "M2 inotify rc=1 = event" \
-         "M5 stop-hook loop-break" "M6 auto-recovery dedup" "M11 loop-timeout + WSL symlink"; do
-  printf '  PENDING: %s\n' "$m"
-done
+echo "== M1: the nudge must NOT remove the idle flag (else false-busy deadlock) =="
+bash scripts/init_queue.sh >/dev/null
+MOCK="$(mktemp -d)"; : > "$MOCK/sent.log"
+touch queue/.idle/staff1
+export JAOSUA_TMUX_MOCK="$MOCK"
+nudge_agent staff1 "fake:pane" claude 2
+unset JAOSUA_TMUX_MOCK
+if [ -e queue/.idle/staff1 ]; then ok "idle flag survived the nudge"; else bad "nudge removed the idle flag"; fi
+if grep -q 'inbox2' "$MOCK/sent.log"; then ok "nudge 'inbox2' was sent"; else bad "nudge not sent"; fi
+rm -rf "$MOCK"
 
-if [ "$fail" -eq 0 ]; then echo "== parity (implemented subset) OK =="; else echo "== parity FAILED =="; fi
+echo "== M2: inotify rc=1 (atomic-rename inode swap) is an EVENT, not an error =="
+eq "$(watch_event_action 0)" "process" "rc 0 -> process"
+eq "$(watch_event_action 1)" "process" "rc 1 (inode replaced) -> process (not dropped)"
+eq "$(watch_event_action 2)" "timeout" "rc 2 -> timeout"
+
+echo "== M5: stop-hook loop-break (re-entry must exit 0 without re-processing) =="
+bash scripts/init_queue.sh >/dev/null
+printf '{"stop_hook_active": true, "last_assistant_message": "all done <<DONE:t1>>"}' \
+  | JAOSUA_HOOK_AGENT_ID=staff1 bash scripts/stop_hook.sh >/dev/null
+eq "$?" "0" "loop-break exits 0"
+eq "$(count_type queue/inbox/manager.yaml report_completed)" "0" "re-entry did NOT re-notify"
+
+echo "== M6: auto-recovery enqueue is deduped (at most one pending) =="
+bash scripts/init_queue.sh >/dev/null
+enqueue_recovery staff3
+enqueue_recovery staff3
+eq "$(count_prefix queue/inbox/staff3.yaml '[auto-recovery]')" "1" "second enqueue deduped"
+
+echo "== M11: loop timeout + platform inbox storage =="
+eq "$INOTIFY_TIMEOUT" "30" "loop timeout = 30s (WSL2 /mnt/c gap safety)"
+eq "$(inbox_storage_kind)" "plain" "Darwin uses a plain inbox dir (Linux would symlink)"
+
+if [ "$fail" -eq 0 ]; then echo "== parity M1-M11 OK =="; else echo "== parity FAILED =="; fi
 exit "$fail"

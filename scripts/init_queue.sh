@@ -5,9 +5,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PY="$([ -x "$ROOT/.venv/bin/python3" ] && echo "$ROOT/.venv/bin/python3" || echo python3)"
 
-# .notified holds dedupe stamps — runtime state, cleared on a fresh init.
-rm -rf "$ROOT/queue/.notified"
-mkdir -p "$ROOT/queue/inbox" "$ROOT/queue/tasks" "$ROOT/queue/reports" "$ROOT/queue/.notified"
+# .notified/.idle/.state hold runtime stamps — cleared on a fresh init.
+rm -rf "$ROOT/queue/.notified" "$ROOT/queue/.state"
+mkdir -p "$ROOT/queue/inbox" "$ROOT/queue/tasks" "$ROOT/queue/reports" \
+         "$ROOT/queue/.notified" "$ROOT/queue/.idle" "$ROOT/queue/.state"
 
 for id in $("$PY" "$ROOT/scripts/registry.py" agents); do
   printf 'messages: []\n' > "$ROOT/queue/inbox/$id.yaml"

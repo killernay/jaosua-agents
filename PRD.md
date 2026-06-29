@@ -254,6 +254,8 @@ The whole "old code as reference-spec" premise only pays off if equivalence is *
 
 Each mitigation from §10.8 ships with a named regression test that **reproduces the original failure**, then asserts the new system survives it. No green test ⇒ not preserved.
 
+> **Status:** ✅ all of M1–M11 implemented and green in `tests/test_parity.sh` (`make parity`). The watcher's tmux layer is mockable, so these run deterministically with no real tmux / no LLM cost. The full real-CLI E2E (Phase 8) remains to be run on the host.
+
 | ID | Test (name) | Reproduction → assertion |
 |---|---|---|
 | M1 | `test_idle_flag_persists_through_nudge` | nudge a busy agent → assert idle-flag still present → no deadlock on next idle |
