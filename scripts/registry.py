@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""registry.py — the single source of "who exists / what can they do" (PRD §10.1/10.2).
+
+Replaces the reference system's scattered name-matching (`[ "$id" = "shogun" ]`,
+`case ... ashigaru*)`, role→model `case` ladders). Role, capabilities, pane, cli are
+read from config/theme.yaml + config/agents.yaml — never inferred from the id string.
+
+CLI usage (called from bash hooks/launcher):
+  registry.py role <id>            -> prints role name
+  registry.py cli <id>             -> prints cli
+  registry.py pane <id>            -> prints resolved tmux pane
+  registry.py display <id> [loc]   -> prints display name (locale-aware)
+  registry.py flag <id> <flag>     -> exit 0 if the role has <flag> truthy, else 1
+  registry.py report-sink          -> prints the agent id whose role has report_sink
+  registry.py agents               -> prints all agent ids (one per line)
+"""
+import sys
+
+from validate_config import load_agents, load_theme, resolve_display
+
+
+def _agent(agents, agent_id):
+    for a in agents:
+        if a.get("id") == agent_id:
+            return a
+    raise SystemExit("registry: unknown agent id: %s" % agent_id)
+
+
+def role_of(agent_id):
+    return _agent(load_agents()["agents"], agent_id)["role"]
+
+
+def cli_of(agent_id):
+    return _agent(load_agents()["agents"], agent_id).get("cli", "claude")
+
+
+def pane_of(agent_id):
+    theme = load_theme()
+    a = _agent(load_agents()["agents"], agent_id)
+    pane = theme["roles"][a["role"]].get("pane", "")
+    if "{n}" in pane:
+        pane = pane.replace("{n}", str(a.get("index", "")))
+    return pane
+
+
+def role_flag(agent_id, flag):
+    theme = load_theme()
+    role = role_of(agent_id)
+    return bool(theme["roles"][role].get(flag, False))
+
+
+def report_sink():
+    """The agent id whose role is flagged report_sink (completion notices route here)."""
+    theme = load_theme()
+    agents = load_agents()["agents"]
+    sink_roles = [r for r, v in theme["roles"].items() if v.get("report_sink")]
+    for a in agents:
+        if a["role"] in sink_roles:
+            return a["id"]
+    return ""
+
+
+def main(argv):
+    if not argv:
+        print(__doc__)
+        return 2
+    cmd = argv[0]
+    if cmd == "role":
+        print(role_of(argv[1]))
+    elif cmd == "cli":
+        print(cli_of(argv[1]))
+    elif cmd == "pane":
+        print(pane_of(argv[1]))
+    elif cmd == "display":
+        loc = argv[2] if len(argv) > 2 else None
+        print(resolve_display(role_of(argv[1]), loc))
+    elif cmd == "flag":
+        return 0 if role_flag(argv[1], argv[2]) else 1
+    elif cmd == "report-sink":
+        print(report_sink())
+    elif cmd == "agents":
+        for a in load_agents()["agents"]:
+            print(a["id"])
+    else:
+        print("registry: unknown command %r" % cmd, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
