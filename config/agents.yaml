@@ -1,0 +1,49 @@
+# agents.yaml — which agent instances exist (PRD §10.2)
+#
+# role/index/cli are EXPLICIT fields. The system never parses an id to infer
+# role, rank, or worker-index — it reads them here. Renaming an id is a data edit.
+#
+# v1 supports cli: claude | codex only (owner's machine). model/effort are
+# optional per-agent overrides; if omitted, the role default in theme.yaml wins.
+
+agents:
+  - id: ceo
+    role: ceo
+    cli: claude
+
+  - id: manager
+    role: manager
+    cli: claude
+
+  - id: advisor
+    role: advisor
+    cli: claude
+
+  - id: staff1
+    role: staff
+    index: 1
+    cli: claude
+  - id: staff2
+    role: staff
+    index: 2
+    cli: claude
+  - id: staff3
+    role: staff
+    index: 3
+    cli: claude
+  - id: staff4
+    role: staff
+    index: 4
+    cli: claude
+  - id: staff5
+    role: staff
+    index: 5
+    cli: claude
+  - id: staff6
+    role: staff
+    index: 6
+    cli: codex          # exercise the second supported CLI
+  - id: staff7
+    role: staff
+    index: 7
+    cli: codex

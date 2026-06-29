@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "inbox.schema.json",
+  "title": "Inbox",
+  "description": "Per-agent mailbox, queue/inbox/{agent}.yaml. Sole writer is the locked inbox-write path. `type` is an open string (known types documented); `read` is flipped by the consumer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["messages"],
+  "properties": {
+    "messages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "from", "timestamp", "type", "content", "read"],
+        "properties": {
+          "id": {"type": "string", "description": "msg_<date>_<8hex>"},
+          "from": {"type": "string", "description": "sender agent id"},
+          "timestamp": {"type": "string", "description": "tz-aware ISO-8601"},
+          "type": {"type": "string", "description": "known: cmd_new, task_assigned, report_received, report_completed, error_report, clear_command, model_switch, cli_restart"},
+          "content": {"type": "string"},
+          "read": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}

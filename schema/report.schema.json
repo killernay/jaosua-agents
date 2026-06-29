@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "report.schema.json",
+  "title": "Report",
+  "description": "Per-agent completion report, queue/reports/{agent}_report.yaml. Top-level (no wrapper). The `status` field is the STRUCTURED completion signal that replaces the reference's prose-grep (PRD §10.5, kills C1/C2).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["agent_id", "task_id", "status", "timestamp"],
+  "properties": {
+    "agent_id": {"type": "string"},
+    "task_id": {"type": ["string", "null"]},
+    "parent_cmd": {"type": ["string", "null"]},
+    "status": {"enum": ["idle", "assigned", "in_progress", "blocked", "done", "failed", "cancelled"]},
+    "timestamp": {"type": "string", "description": "tz-aware ISO-8601"},
+    "result": {
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "properties": {
+        "summary": {"type": "string"},
+        "files_modified": {"type": "array", "items": {"type": "string"}},
+        "notes": {"type": "string"},
+        "type": {"type": "string", "description": "advisor: mirrors task.type"},
+        "analysis": {"type": "string", "description": "advisor analysis body"}
+      }
+    },
+    "skill_candidate": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "found": {"type": "boolean"},
+        "name": {"type": ["string", "null"]},
+        "description": {"type": ["string", "null"]},
+        "reason": {"type": ["string", "null"]}
+      }
+    },
+    "purpose_gap": {"type": ["string", "null"]}
+  }
+}

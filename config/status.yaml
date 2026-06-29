@@ -1,0 +1,18 @@
+# status.yaml — the ONE canonical task/command status enum (PRD §10.4)
+#
+# Single source of truth. The reference system had three disagreeing vocabularies
+# (docs vs task-slimmer vs cmd-slimmer), so `blocked`/`failed` tasks were never
+# archived. Here there is exactly one list; schemas and code validate against it.
+
+statuses:
+  - idle           # no work assigned (the resting stub)
+  - assigned       # owned, not yet started
+  - in_progress    # actively being worked
+  - blocked        # waiting on a dependency (blocked_by non-empty)
+  - done           # completed successfully (terminal)
+  - failed         # completed with error (terminal)
+  - cancelled      # withdrawn before completion (terminal)
+
+terminal: [done, failed, cancelled]
+active:   [assigned, in_progress, blocked]
+# `idle` is neither active nor terminal — it is the reset/empty state.

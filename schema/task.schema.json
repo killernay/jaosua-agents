@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "task.schema.json",
+  "title": "Task",
+  "description": "Per-agent task slot, queue/tasks/{agent}.yaml. ONE flat shape (PRD §10.4 drops the reference's nested-`task:` vs top-level split). status enum mirrors config/status.yaml (validated for drift).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task_id", "status", "timestamp"],
+  "properties": {
+    "task_id": {"type": ["string", "null"], "description": "e.g. subtask_001, subtask_001b, advisor_strategy_003"},
+    "parent_cmd": {"type": ["string", "null"], "description": "FK → command queue id (cmd_001)"},
+    "assignee": {"type": ["string", "null"], "description": "agent id; redundant with filename but explicit"},
+    "status": {"enum": ["idle", "assigned", "in_progress", "blocked", "done", "failed", "cancelled"]},
+    "description": {"type": ["string", "null"]},
+    "target_path": {"type": ["string", "null"]},
+    "bloom_level": {"type": ["string", "null"], "description": "L1-L6"},
+    "type": {"type": ["string", "null"], "description": "advisor tasks: strategy|analysis|design|evaluation|decomposition"},
+    "context_files": {"type": "array", "items": {"type": "string"}},
+    "blocked_by": {"type": "array", "items": {"type": "string"}, "description": "non-empty forces status=blocked"},
+    "redo_of": {"type": ["string", "null"], "description": "set only on redo tasks"},
+    "project": {"type": ["string", "null"]},
+    "timestamp": {"type": "string", "description": "tz-aware ISO-8601"}
+  }
+}

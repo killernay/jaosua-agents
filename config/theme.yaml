@@ -1,0 +1,60 @@
+# theme.yaml — the keystone registry (PRD §10.1)
+#
+# Role names and persona are DATA, not code. Every behavioral decision in the
+# system reads a capability flag here (is_human_facing, is_command_layer, ...),
+# never a string match on a role name. Re-theming = editing this one file.
+#
+# locale selects the display language system-wide. ascii role ids stay English.
+
+locale: th            # en | th
+
+sessions:
+  orchestrator: ceo   # tmux session holding the CEO (human-facing) pane
+  workers: office     # tmux session holding the worker grid
+
+roles:
+  # The human boss. Not an agent: no agent_id, no pane. Display only.
+  thep:
+    display_th: "เทพ"
+    display_en: "Boss"
+    human: true
+
+  # Top orchestrator. Decides WHAT, never HOW. Reads the dashboard, never writes it.
+  ceo:
+    display_th: "ซีอีโอ"
+    display_en: "CEO"
+    model: opus
+    pane: "ceo:main"
+    is_human_facing: true       # suppress keystroke injection, never /clear or Escape
+    is_orchestrator: true
+    writes_command_queue: true
+    watches_dashboard: true
+
+  # Traffic-control manager. Delegates, never executes or QCs. Owns the dashboard.
+  manager:
+    display_th: "ผู้จัดการ"
+    display_en: "Manager"
+    model: sonnet
+    pane: "office:0.0"
+    is_command_layer: true      # no auto context-reset, no phase-3 /clear
+    owns_dashboard: true
+    report_sink: true           # completion/error notices route here
+
+  # Strategist + QC gate + root-cause analysis. Thinker, not doer.
+  advisor:
+    display_th: "ที่ปรึกษา"
+    display_en: "Advisor"
+    model: opus
+    pane: "office:0.8"
+    is_command_layer: true
+    is_reviewer: true
+
+  # Front-line workers (×count). The numeric suffix is semantic (self-id, file ownership).
+  staff:
+    display_th: "พนักงาน"
+    display_en: "Staff"
+    model: sonnet
+    pane: "office:0.{n}"        # {n} = index (1..count)
+    count: 7
+    is_worker: true
+    reports_to: advisor
