@@ -43,6 +43,20 @@ def pane_of(agent_id):
     return pane
 
 
+def model_of(agent_id):
+    """Resolve an agent's model.
+    Explicit agents.yaml override wins. Otherwise the role default in theme.yaml
+    applies ONLY to claude (those defaults — opus/sonnet — are Claude model names);
+    a non-claude agent with no override gets "" so its own CLI default is used.
+    """
+    a = _agent(load_agents()["agents"], agent_id)
+    if a.get("model"):
+        return a["model"]
+    if cli_of(agent_id) == "claude":
+        return load_theme()["roles"][a["role"]].get("model", "")
+    return ""
+
+
 def role_flag(agent_id, flag):
     theme = load_theme()
     role = role_of(agent_id)
@@ -69,6 +83,8 @@ def main(argv):
         print(role_of(argv[1]))
     elif cmd == "cli":
         print(cli_of(argv[1]))
+    elif cmd == "model":
+        print(model_of(argv[1]))
     elif cmd == "pane":
         print(pane_of(argv[1]))
     elif cmd == "display":
@@ -78,6 +94,9 @@ def main(argv):
         return 0 if role_flag(argv[1], argv[2]) else 1
     elif cmd == "report-sink":
         print(report_sink())
+    elif cmd == "session":
+        # session orchestrator|workers -> tmux session name from theme.yaml
+        print(load_theme().get("sessions", {}).get(argv[1], ""))
     elif cmd == "agents":
         for a in load_agents()["agents"]:
             print(a["id"])

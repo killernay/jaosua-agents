@@ -57,3 +57,14 @@ cli_is_supported() {
     *)            return 1 ;;
   esac
 }
+
+# cli_launch_cmd <cli> [model] -> the shell command that starts the agent CLI.
+# Unknown CLI fails safe to claude. <model> is interpolated only when non-empty.
+cli_launch_cmd() {
+  local model="${2:-}"
+  case "$(lc "$1")" in
+    claude) printf 'claude%s --dangerously-skip-permissions\n' "${model:+ --model $model}" ;;
+    codex)  printf 'codex%s --search --dangerously-bypass-approvals-and-sandbox --no-alt-screen\n' "${model:+ --model $model}" ;;
+    *)      printf 'claude --dangerously-skip-permissions\n' ;;
+  esac
+}
