@@ -57,7 +57,7 @@ for id in $(reg agents); do
   run "tmux set-option -p -t '$pane' @agent_id '$id'"
   run "tmux set-option -p -t '$pane' @agent_role '$role'"
   run "tmux set-option -p -t '$pane' @agent_cli '$cli'"
-  run "tmux send-keys -t '$pane' \"$launch\" Enter"
+  run "tmux send-keys -t '$pane' \"cd '$ROOT' && $launch\" Enter"
   run "nohup bash '$ROOT/scripts/inbox_watcher.sh' '$id' '$pane' '$cli' >'$ROOT/logs/watcher_$id.log' 2>&1 &"
 done
 
