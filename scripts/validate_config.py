@@ -38,6 +38,13 @@ def load_theme():
 
 
 def load_agents():
+    # JAOSUA_AGENTS_FILE lets a launch use a reduced formation (e.g. a smoke test)
+    # without editing the committed config. Relative paths resolve against the repo root.
+    override = os.environ.get("JAOSUA_AGENTS_FILE")
+    if override:
+        if not os.path.isabs(override):
+            override = _p(override)
+        return load_yaml(override)
     return load_yaml(_p("config", "agents.yaml"))
 
 

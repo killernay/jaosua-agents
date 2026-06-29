@@ -10,7 +10,9 @@ bad() { printf '  FAIL: %s\n' "$1" >&2; fail=1; }
 has() { if printf '%s' "$PLAN" | grep -qF "$1"; then ok "$2"; else bad "$2 (missing: $1)"; fi; }
 eqn() { if [ "$1" = "$2" ]; then ok "$3"; else printf '  FAIL: %s (got %s want %s)\n' "$3" "$1" "$2" >&2; fail=1; fi; }
 
+SESS_BEFORE="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
 PLAN="$(bash scripts/start.sh)"
+SESS_AFTER="$(tmux list-sessions -F '#{session_name}' 2>/dev/null | sort)"
 
 echo "== launcher dry-run plan =="
 has "SESSION orchestrator=ceo workers=office" "sessions from theme.yaml"
@@ -23,11 +25,11 @@ eqn "$(printf '%s' "$PLAN" | grep -c '^PANE ')"  "10" "10 panes planned (ceo + m
 eqn "$(printf '%s' "$PLAN" | grep -c '^WATCH ')" "10" "a watcher per agent"
 has "dry-run only" "dry-run is the safe default"
 
-# safety: dry-run must NOT have created the sessions
-if tmux has-session -t ceo 2>/dev/null || tmux has-session -t office 2>/dev/null; then
-  bad "dry-run created a tmux session (must not)"
+# safety: dry-run must not have created or changed any tmux session
+if [ "$SESS_BEFORE" = "$SESS_AFTER" ]; then
+  ok "dry-run changed no tmux session"
 else
-  ok "dry-run created no tmux session"
+  bad "dry-run altered tmux sessions (before='$SESS_BEFORE' after='$SESS_AFTER')"
 fi
 
 if [ "$fail" -eq 0 ]; then echo "== launch plan OK =="; else echo "== launch plan FAILED =="; fi

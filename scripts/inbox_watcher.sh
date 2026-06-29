@@ -130,6 +130,8 @@ main() {
   mkdir -p "$IDLE_DIR" "$STATE_DIR"
   while true; do
     _watch_once "$inbox"; local action; action="$(watch_event_action $?)"
+    # self-terminate if our pane vanished (agent/session ended) — don't spin forever
+    if ! tmux display-message -t "$pane" -p '' >/dev/null 2>&1; then exit 0; fi
     [ "$action" = "timeout" ] && continue
     sleep 0.3
     local n; n="$(unread_count "$inbox")"

@@ -14,7 +14,22 @@ CLI usage (called from bash hooks/launcher):
   registry.py report-sink          -> prints the agent id whose role has report_sink
   registry.py agents               -> prints all agent ids (one per line)
 """
+import os
 import sys
+
+# Re-exec under the project venv if the current interpreter lacks PyYAML, so that a
+# plain `python scripts/registry.py ...` from an agent's shell works (PyYAML is in .venv).
+# Use an env sentinel (not a path/realpath compare) to avoid an infinite loop — the
+# venv's python3 is often a symlink to the base interpreter, so realpath would match.
+try:
+    import yaml  # noqa: F401
+except ModuleNotFoundError:
+    _venv = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                         ".venv", "bin", "python3")
+    if os.path.exists(_venv) and not os.environ.get("_JAOSUA_REEXEC"):
+        os.environ["_JAOSUA_REEXEC"] = "1"
+        os.execv(_venv, [_venv] + sys.argv)
+    raise
 
 from validate_config import load_agents, load_theme, resolve_display
 

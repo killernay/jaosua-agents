@@ -1,0 +1,10 @@
+# Minimal formation for a controlled real E2E smoke (ceo + one worker, claude only).
+# Use:  JAOSUA_AGENTS_FILE=config/agents_smoke.yaml bash scripts/start.sh --go
+agents:
+  - id: ceo
+    role: ceo
+    cli: claude
+  - id: staff1
+    role: staff
+    index: 1
+    cli: claude
