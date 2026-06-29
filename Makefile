@@ -1,9 +1,9 @@
 # jaosua-agents — Phase 0 checks. `make check` is the CI gate.
 PYTHON := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
 
-.PHONY: check validate test compat roundtrip parity launchplan instructions venv clean
+.PHONY: check validate test compat roundtrip parity state launchplan instructions venv clean
 
-check: validate test compat roundtrip parity launchplan instructions
+check: validate test compat roundtrip parity state launchplan instructions
 	@echo "== all checks passed =="
 
 venv:
@@ -29,6 +29,9 @@ roundtrip:
 
 parity:
 	@bash tests/test_parity.sh
+
+state:
+	@bash tests/test_state.sh
 
 launchplan:
 	@bash tests/test_launch_plan.sh

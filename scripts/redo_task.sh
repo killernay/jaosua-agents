@@ -11,18 +11,10 @@ PY="$([ -x "$ROOT/.venv/bin/python3" ] && echo "$ROOT/.venv/bin/python3" || echo
 AGENT="${1:?agent}"; ORIG="${2:?orig_task_id}"; NEW="${3:?new_task_id}"
 INSTR="${4:-Redo of $ORIG. Context was reset; re-read your task YAML ($NEW) and start fresh.}"
 
-"$PY" - "$ROOT/queue/tasks/$AGENT.yaml" "$NEW" "$ORIG" <<'PYEOF'
-import sys, yaml
-path, new_id, orig = sys.argv[1:4]
-try:
-    with open(path) as f: t = yaml.safe_load(f) or {}
-except FileNotFoundError:
-    t = {}
-t.update({"task_id": new_id, "redo_of": orig, "status": "assigned"})
-t.setdefault("parent_cmd", t.get("parent_cmd"))
-t.setdefault("timestamp", "")
-with open(path, "w") as f: yaml.safe_dump(t, f, sort_keys=False, allow_unicode=True)
-PYEOF
+# schema-validated, locked write via the single safe path (Phase 2). A terminal
+# task (done/failed/cancelled) -> assigned is a legal re-open transition.
+"$PY" "$ROOT/scripts/queue_write.py" task "$AGENT" \
+  "task_id=$NEW" "redo_of=$ORIG" "status=assigned" >/dev/null
 
 # clear_command — NOT task_assigned. This is the M4 invariant.
 "$ROOT/scripts/inbox_write.sh" "$AGENT" "$INSTR" clear_command manager >/dev/null
