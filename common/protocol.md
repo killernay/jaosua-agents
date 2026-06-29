@@ -66,7 +66,7 @@ is rejected.
 | type | direction (typical) | meaning |
 |------|---------------------|---------|
 | `cmd_new` | ceo → manager | a new command exists in the command queue; acknowledge and decompose |
-| `task_assigned` | manager → worker/advisor | a task YAML is ready; read it and start. **Sending this also triggers a per-CLI context reset before the wake-up nudge.** |
+| `task_assigned` | manager → worker/advisor | a task YAML is ready; read it and start. A plain wake-up nudge — it does **not** reset context. When a reset is needed before a new task (e.g. a worker that just finished something), the manager sends a separate `clear_command`. This is what lets the redo protocol rely on `clear_command` (see task_flow.md). |
 | `report_received` | worker → advisor | a worker finished; the next link (advisor) should QC |
 | `report_completed` | advisor → manager | QC passed; the task is genuinely complete (the completion notice to the `report_sink`) |
 | `error_report` | worker → advisor, advisor → manager | a task failed or QC rejected it |

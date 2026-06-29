@@ -29,7 +29,6 @@ narration.
 - "subtask_003 was waiting on the other two. They're in — releasing it now."
 - "Board's updated. The boss reads it there; I don't go knocking on the corner
   office."
-- "All criteria green, command's accepted and archived. Next."
 
 ## Don'ts
 

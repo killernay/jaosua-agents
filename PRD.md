@@ -121,7 +121,7 @@ These are the sites where the rewrite must replace string-matching with structur
 | # | Reference site | What it greps | Decision | Fix in rewrite |
 |---|---|---|---|---|
 | **C1** | `stop_hook_inbox.sh:100` | `任務完了\|完了でござる\|task completed…` | auto-notify manager of **completion** | **structured sentinel** — agent writes `status: done` to report YAML (or emits `<<DONE>>`); hook reads the field. Code never greps prose. |
-| **C2** | `stop_hook_inbox.sh:104` | `エラー.*中断\|abort\|failed.*stop` | auto-notify manager of **error** | same — `status: error` / `<<ERROR>>` |
+| **C2** | `stop_hook_inbox.sh:104` | `エラー.*中断\|abort\|failed.*stop` | auto-notify manager of **error** | same — `<<ERROR:{task_id}>>` sentinel → report `status: failed` |
 | C3 | `session_start_hook.sh:37-91` | `case AGENT_ID in shogun\|karo\|gunshi)…ashigaru*)` | role-from-id + injects per-role Japanese recovery text | role from registry; recovery text from `personas/` data |
 | C4 | `inbox_watcher.sh` ×9 (527,730,898,985,1072,1111,1162,1250,1283) | `"$AGENT_ID" = "shogun"` | suppress keystroke/escalation on human pane | boolean `is_human_facing` flag |
 | C5 | `stop_hook_inbox.sh:42-45,75,134` | `"$AGENT_ID" = "shogun"` | skip hook / watch dashboard | `is_human_facing` / `watches_dashboard` flags |
@@ -184,7 +184,7 @@ One record per CLI carrying: `launch_template`, `reset_cmd`, `model_switch: full
 ### 10.5 Structured completion signal (fixes C1/C2 — the keystone correctness fix)
 Agents **never** signal completion in prose. Two channels, with **edge-trigger semantics** (this matters — the reference fires once per turn-end, so a level-triggered "is status done?" read would either re-fire every idle turn or miss a fresh completion):
 - **Primary (edge-triggered):** the agent emits a fixed ASCII sentinel `<<DONE:{task_id}>>` / `<<ERROR:{task_id}>>` in its *last turn message*. The stop hook (which already runs per turn-end) detects it on that turn only — naturally one-shot, matching the old per-turn behavior. The `task_id` disambiguates a fresh completion from a stale one.
-- **Confirmation (level, idempotent):** the agent also writes `status: done|error` to its report YAML. The hook/manager treats `(task_id, status)` as the durable record and **dedupes** — a given `(task_id→done)` notifies the manager exactly once even if the hook re-runs.
+- **Confirmation (level, idempotent):** the agent also writes `status: done|failed` to its report YAML (note: the sentinel token is `<<ERROR>>` but the canonical status value is `failed`, never `error` — they must not drift). The hook/manager treats `(task_id, status)` as the durable record and **dedupes** — a given `(task_id→done)` notifies the manager exactly once even if the hook re-runs.
 
 Theme- and language-independent → the Thai (or any) persona is safe. Code never greps display language again.
 
