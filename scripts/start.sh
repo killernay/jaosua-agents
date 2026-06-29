@@ -24,7 +24,11 @@ WORK="$(reg session workers)"        # e.g. office
 plan() { printf '%s\n' "$*"; }
 run()  { if [ "$MODE" = go ]; then eval "$@"; else plan "WOULD: $*"; fi; }
 
-[ "$MODE" = go ] && bash "$ROOT/scripts/init_queue.sh" >/dev/null
+if [ "$MODE" = go ]; then
+  bash "$ROOT/scripts/init_queue.sh" >/dev/null
+  # Pre-accept the Claude trust dialog so agents land at the prompt, not the trust screen.
+  "$PY" "$ROOT/scripts/pretrust.py" "$ROOT" || true
+fi
 
 plan "== jaosua-agents launch plan (mode=$MODE) =="
 plan "SESSION orchestrator=$ORCH workers=$WORK"

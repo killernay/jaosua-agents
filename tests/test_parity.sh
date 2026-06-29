@@ -119,5 +119,14 @@ echo "== M11: loop timeout + platform inbox storage =="
 eq "$INOTIFY_TIMEOUT" "30" "loop timeout = 30s (WSL2 /mnt/c gap safety)"
 eq "$(inbox_storage_kind)" "plain" "Darwin uses a plain inbox dir (Linux would symlink)"
 
+echo "== M12: watcher detects a vanished pane (list-panes, not display-message) =="
+MOCK="$(mktemp -d)"
+export JAOSUA_TMUX_MOCK="$MOCK"
+wt_pane_alive "fake:pane"; eq "$?" "0" "live pane -> alive"
+touch "$MOCK/dead"
+wt_pane_alive "fake:pane"; eq "$?" "1" "vanished pane -> dead (would trigger self-exit)"
+unset JAOSUA_TMUX_MOCK
+rm -rf "$MOCK"
+
 if [ "$fail" -eq 0 ]; then echo "== parity M1-M11 OK =="; else echo "== parity FAILED =="; fi
 exit "$fail"

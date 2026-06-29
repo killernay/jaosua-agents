@@ -37,6 +37,17 @@ wt_capture() {  # <pane>
     tmux capture-pane -t "$1" -p 2>/dev/null || true
   fi
 }
+# wt_pane_alive <pane> -> rc 0 if the pane still exists. Uses list-panes, NOT
+# display-message: `display-message -t <dead-pane> -p` falls back to a live client
+# and returns 0, so it cannot detect a vanished pane. In mock mode, the presence of
+# $JAOSUA_TMUX_MOCK/dead marks the pane as gone.
+wt_pane_alive() {  # <pane>
+  if [ -n "${JAOSUA_TMUX_MOCK:-}" ]; then
+    [ -e "$JAOSUA_TMUX_MOCK/dead" ] && return 1 || return 0
+  else
+    tmux list-panes -t "$1" >/dev/null 2>&1
+  fi
+}
 
 # --- M2: map the watch backend's return code to an action ---
 # inotify reports rc=1 when an atomic tmp+rename replaces the inode (DELETE_SELF);
@@ -131,7 +142,7 @@ main() {
   while true; do
     _watch_once "$inbox"; local action; action="$(watch_event_action $?)"
     # self-terminate if our pane vanished (agent/session ended) — don't spin forever
-    if ! tmux display-message -t "$pane" -p '' >/dev/null 2>&1; then exit 0; fi
+    if ! wt_pane_alive "$pane"; then exit 0; fi
     [ "$action" = "timeout" ] && continue
     sleep 0.3
     local n; n="$(unread_count "$inbox")"
