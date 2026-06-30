@@ -128,5 +128,23 @@ wt_pane_alive "fake:pane"; eq "$?" "1" "vanished pane -> dead (would trigger sel
 unset JAOSUA_TMUX_MOCK
 rm -rf "$MOCK"
 
+echo "== M13: the daemon's per-cycle decision IS the tested function (wires the mitigations) =="
+# watcher_decide <human> <command_layer> <busy> <n_unread> <age>
+eq "$(watcher_decide 0 0 0 0 999)"  "idle"       "no unread -> idle"
+eq "$(watcher_decide 1 0 0 3 999)"  "skip-human" "human-facing pane never nudged (protected)"
+eq "$(watcher_decide 0 0 1 3 999)"  "skip-busy"  "busy agent -> defer (優先度2)"
+eq "$(watcher_decide 0 0 0 3 10)"   "nudge"      "fresh unread -> nudge (phase 1, via escalation_phase)"
+eq "$(watcher_decide 0 0 0 3 150)"  "escape"     "ignored 2-4min -> escape (phase 2)"
+eq "$(watcher_decide 0 0 0 3 300)"  "clear"      "ignored 4min+ -> clear (phase 3)"
+eq "$(watcher_decide 0 1 0 3 300)"  "escape"     "command-layer exempt from /clear -> escape instead"
+
+echo "== M13b: busy detection reads the pane (mockable, C2 quarantined) =="
+MOCK="$(mktemp -d)"; export JAOSUA_TMUX_MOCK="$MOCK"
+printf 'Working… (12s · ↑ 451 tokens)\n' > "$MOCK/pane.txt"
+wt_agent_busy "fake:pane" claude; eq "$?" "0" "pane shows 'Working…' -> busy"
+printf '❯ \n' > "$MOCK/pane.txt"
+wt_agent_busy "fake:pane" claude; eq "$?" "1" "pane at prompt -> idle"
+unset JAOSUA_TMUX_MOCK; rm -rf "$MOCK"
+
 if [ "$fail" -eq 0 ]; then echo "== parity M1-M11 OK =="; else echo "== parity FAILED =="; fi
 exit "$fail"

@@ -66,6 +66,31 @@ inbox_storage_kind() {
   if [ "$(uname -s)" = "Darwin" ]; then printf 'plain\n'; else printf 'symlink\n'; fi
 }
 
+# wt_agent_busy <pane> <cli> -> rc 0 if the agent looks mid-turn, 1 if idle.
+# ponytail: pane-scraping (C2) — fragile by nature; quarantined here behind the mock
+# layer. Busy = an active-work marker is on screen; otherwise idle (at a prompt).
+wt_agent_busy() {
+  local txt; txt="$(wt_capture "$1")"
+  printf '%s' "$txt" | grep -qiE 'esc to interrupt|Working|Thinking|Planning|Crunch|Compacting|·[[:space:]]*[0-9]+s' && return 0
+  return 1
+}
+
+# watcher_decide <human 0|1> <command_layer 0|1> <busy 0|1> <n_unread> <age_sec> -> action
+# The per-cycle decision, extracted as a PURE function so the running daemon and the
+# parity tests share the exact same logic (proves the loop USES the mitigations, not
+# merely that they exist). Routes through escalation_phase (M10) for the wake action.
+# action: idle | skip-human | skip-busy | nudge | escape | clear
+watcher_decide() {
+  local human="$1" cmd="$2" busy="$3" n="$4" age="$5"
+  if [ "$n" -le 0 ]; then echo idle; return; fi
+  if [ "$human" = "1" ]; then echo skip-human; return; fi   # M: never inject into human pane
+  if [ "$busy" = "1" ]; then echo skip-busy; return; fi     # 優先度2: defer mid-turn
+  local phase; phase="$(escalation_phase "$age")"           # M10: nudge|escape|clear by age
+  # command-layer agents are exempt from the /clear phase -> degrade clear to escape
+  if [ "$phase" = "clear" ] && [ "$cmd" = "1" ]; then echo escape; return; fi
+  echo "$phase"
+}
+
 unread_count() {  # <inbox_path>
   "$PY" - "$1" <<'PYEOF'
 import sys, yaml
@@ -139,17 +164,36 @@ main() {
   local agent="$1" pane="$2" cli="$3"
   local inbox="$ROOT/queue/inbox/$agent.yaml"
   mkdir -p "$IDLE_DIR" "$STATE_DIR"
+  # role flags resolved once (capability flags, never name-matching)
+  local human=0 cmd=0
+  "$PY" "$ROOT/scripts/registry.py" flag "$agent" is_human_facing >/dev/null 2>&1 && human=1
+  "$PY" "$ROOT/scripts/registry.py" flag "$agent" is_command_layer >/dev/null 2>&1 && cmd=1
+  local first_seen=0 last_clear=0
   while true; do
-    _watch_once "$inbox"; local action; action="$(watch_event_action $?)"
-    # self-terminate if our pane vanished (agent/session ended) — don't spin forever
+    _watch_once "$inbox"; local evt; evt="$(watch_event_action $?)"
+    # self-terminate if our pane vanished (agent/session ended)
     if ! wt_pane_alive "$pane"; then exit 0; fi
-    # CLI-agnostic completion backstop: notify the sink if this agent's report YAML
-    # reached done/failed (covers codex, which has no Stop hook). Deduped internally.
+    # CLI-agnostic completion backstop (covers codex, which has no Stop hook).
     "$PY" "$ROOT/scripts/notify_completion.py" "$agent" >/dev/null 2>&1 || true
-    [ "$action" = "timeout" ] && continue
     sleep 0.3
-    local n; n="$(unread_count "$inbox")"
-    [ "$n" -gt 0 ] && nudge_agent "$agent" "$pane" "$cli" "$n"
+    local n now; n="$(unread_count "$inbox")"; now="$(date +%s)"
+    if [ "$n" -le 0 ]; then first_seen=0; continue; fi
+    [ "$first_seen" -eq 0 ] && first_seen="$now"
+    local age=$((now - first_seen))
+    local busy=0; wt_agent_busy "$pane" "$cli" && busy=1
+    # the daemon's action IS the tested decision function (advisor's concern)
+    case "$(watcher_decide "$human" "$cmd" "$busy" "$n" "$age")" in
+      nudge)  nudge_agent "$agent" "$pane" "$cli" "$n" ;;
+      escape) escalate_escape "$agent" "$pane" "$cli" "$n" ;;
+      clear)
+        if should_send_clear "$last_clear" "$now"; then   # M8 cooldown
+          wt_send_keys "$pane" "$(cli_reset_cmd "$cli")"; wt_send_keys "$pane" "Enter"
+          last_clear="$now"; enqueue_recovery "$agent"    # M6 deduped recovery
+        else
+          escalate_escape "$agent" "$pane" "$cli" "$n"
+        fi ;;
+      idle|skip-human|skip-busy) : ;;
+    esac
   done
 }
 
