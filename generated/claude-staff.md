@@ -718,6 +718,9 @@ user-data directory.
 
 - **Context reset:** `/clear`.
 - **Self-identify** at session start: `tmux display-message -t "$TMUX_PANE" -p '#{@agent_id}'`.
+- **The `inboxN` wake-up signal:** a bare message like `inbox2` means "you have 2
+  unread messages" — immediately **read `queue/inbox/{your_id}.yaml`** and process the
+  unread entries. It is not a task or a search query; just read your mailbox directly.
 - **Completion signal (mandatory):** when you finish a task, emit the structured
   sentinel `<<DONE:{task_id}>>` (or `<<ERROR:{task_id}>>`) in your final message AND
   write `status: done|failed` to your report YAML. Never signal completion in prose —

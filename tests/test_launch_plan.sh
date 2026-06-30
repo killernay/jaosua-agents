@@ -20,7 +20,7 @@ has "PANE ceo:main.0 agent=ceo role=ceo cli=claude" "ceo on its own session, cla
 has "LAUNCH ceo:main.0 :: claude --model opus --dangerously-skip-permissions" "ceo launch cmd (opus)"
 has "agent=manager role=manager cli=claude" "manager planned"
 has "agent=staff6 role=staff cli=codex" "staff6 uses codex (per agents.yaml)"
-has "codex --search --dangerously-bypass-approvals-and-sandbox --no-alt-screen" "codex launch flags"
+has "codex --search --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust --no-alt-screen" "codex launch flags (incl hook-trust bypass for unattended automation)"
 eqn "$(printf '%s' "$PLAN" | grep -c '^PANE ')"  "10" "10 panes planned (ceo + manager + advisor + 7 staff)"
 eqn "$(printf '%s' "$PLAN" | grep -c '^WATCH ')" "10" "a watcher per agent"
 has "dry-run only" "dry-run is the safe default"

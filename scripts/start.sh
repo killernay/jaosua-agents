@@ -39,6 +39,18 @@ if [ "$MODE" = go ]; then
   tmux has-session -t "$WORK" 2>/dev/null || tmux new-session -d -s "$WORK" -n agents
 fi
 
+# dismiss the codex "Update available?" first-run prompt if (and only if) it is on
+# screen — it fully blocks the agent otherwise. Always picks Skip; never auto-updates.
+dismiss_codex_update() {  # <pane>
+  local txt; txt="$(tmux capture-pane -t "$1" -p 2>/dev/null || true)"
+  if printf '%s' "$txt" | grep -qiE 'Update available|1\. *Update now'; then
+    tmux send-keys -t "$1" "2"; sleep 0.3; tmux send-keys -t "$1" Enter
+    return 0
+  fi
+  return 1
+}
+
+CODEX_PANES=""
 office_i=0
 for id in $(reg agents); do
   role="$(reg role "$id")"; cli="$(reg cli "$id")"; model="$(reg model "$id")"
@@ -63,7 +75,18 @@ for id in $(reg agents); do
   run "tmux set-option -p -t '$pane' @agent_cli '$cli'"
   run "tmux send-keys -t '$pane' \"cd '$ROOT' && $launch\" Enter"
   run "nohup bash '$ROOT/scripts/inbox_watcher.sh' '$id' '$pane' '$cli' >'$ROOT/logs/watcher_$id.log' 2>&1 &"
+  [ "$cli" = "codex" ] && CODEX_PANES="$CODEX_PANES $pane"
 done
+
+# Settle codex first-run prompts (the hook-trust prompt is already bypassed by the
+# launch flag; this catches the occasional "Update available?" prompt). Bounded.
+if [ "$MODE" = go ] && [ -n "$CODEX_PANES" ]; then
+  plan "settling codex prompts…"
+  for _try in 1 2 3 4 5 6 7 8; do
+    for p in $CODEX_PANES; do dismiss_codex_update "$p" || true; done
+    sleep 1
+  done
+fi
 
 if [ "$MODE" = dry ]; then
   plan "== dry-run only. Re-run with --go to launch for real (starts paid agents). =="
