@@ -181,12 +181,14 @@ One record per CLI carrying: `launch_template`, `reset_cmd`, `model_switch: full
 - **Universal locking** — generalize the mailbox lock pattern (mkdir+flock, atomic tmp+rename) to ALL queue writes. *v1 keeps YAML* (stay close to old behavior); SQLite is a documented future option if FK/transaction needs grow.
 - Uniform tz-aware ISO-8601 timestamps (one helper). FK awareness for `parent_cmd`/`blocked_by`/`redo_of`.
 
-### 10.5 Structured completion signal (fixes C1/C2 — the keystone correctness fix)
-Agents **never** signal completion in prose. Two channels, with **edge-trigger semantics** (this matters — the reference fires once per turn-end, so a level-triggered "is status done?" read would either re-fire every idle turn or miss a fresh completion):
-- **Primary (edge-triggered):** the agent emits a fixed ASCII sentinel `<<DONE:{task_id}>>` / `<<ERROR:{task_id}>>` in its *last turn message*. The stop hook (which already runs per turn-end) detects it on that turn only — naturally one-shot, matching the old per-turn behavior. The `task_id` disambiguates a fresh completion from a stale one.
-- **Confirmation (level, idempotent):** the agent also writes `status: done|failed` to its report YAML (note: the sentinel token is `<<ERROR>>` but the canonical status value is `failed`, never `error` — they must not drift). The hook/manager treats `(task_id, status)` as the durable record and **dedupes** — a given `(task_id→done)` notifies the manager exactly once even if the hook re-runs.
+### 10.5 Structured completion signal — CLI-AGNOSTIC (fixes C1/C2; works for claude AND codex)
+Agents **never** signal completion in prose. The signal is a **structured field in the report YAML**: the agent writes `status: done|failed` (via `queue_write`, which validates + locks it). A single authority — `notify_completion.py` — reads that field and notifies the report-sink on the done/failed edge, **deduped** by `(agent, task_id, status)`.
 
-Theme- and language-independent → the Thai (or any) persona is safe. Code never greps display language again.
+Why a file, not a hook (the codex lesson): Claude Code has a `Stop` hook; **Codex does not**. The reference made non-claude agents notify by hand (fragile — depends on the agent remembering). Reading the report YAML works uniformly for **every** CLI and depends on no hook. Triggers:
+- **Backstop (CLI-agnostic):** the inbox watcher calls `notify_completion.py` each cycle → covers codex and any future CLI.
+- **Accelerator (claude):** the `Stop` hook (wired in `.claude/settings.json`) calls the same authority for immediacy, so claude doesn't wait for the next watcher tick.
+
+The canonical status value is `failed`, never `error` (the `<<ERROR>>` sentinel, if used, is human-readable flavor only — not the trigger). Theme- and language-independent → the Thai (or any) persona is safe; code never greps display language. This is strictly more robust than the reference's two divergent paths (claude-hook vs manual-codex).
 
 ### 10.6 Instruction generation (fixes 5, de-dup)
 Collapse to **one source per role** (`roles/{role}_role.md` + `common/*`). Persona text moves to **data** (`personas/{role}.{en,th}.md`). Build composes `rules (theme-free) + persona (theme data, locale-selected) + cli_tools`. CI asserts the Claude path and generated path share one body. The 4 near-duplicate `generate_*` sed pipelines collapse to one parameterized function.

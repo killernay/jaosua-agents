@@ -1,0 +1,39 @@
+{
+  "_comment": "Auto-loaded by Claude Code agents launched in this repo. The Stop hook is an accelerator for completion notification (the inbox watcher is the CLI-agnostic backstop). The deny-list mirrors the Tier-1 destructive bans in common/forbidden_actions.md.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/stop_hook.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf /)",
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf ~*)",
+      "Bash(rm -rf /mnt/*)",
+      "Bash(sudo *)",
+      "Bash(su *)",
+      "Bash(kill *)",
+      "Bash(killall *)",
+      "Bash(pkill *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean -f*)",
+      "Bash(tmux kill-server*)",
+      "Bash(tmux kill-session*)",
+      "Bash(mkfs*)",
+      "Bash(dd if=*)",
+      "Bash(chmod -R * /)",
+      "Bash(chown -R * /)"
+    ]
+  }
+}

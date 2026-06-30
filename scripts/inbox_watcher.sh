@@ -143,6 +143,9 @@ main() {
     _watch_once "$inbox"; local action; action="$(watch_event_action $?)"
     # self-terminate if our pane vanished (agent/session ended) — don't spin forever
     if ! wt_pane_alive "$pane"; then exit 0; fi
+    # CLI-agnostic completion backstop: notify the sink if this agent's report YAML
+    # reached done/failed (covers codex, which has no Stop hook). Deduped internally.
+    "$PY" "$ROOT/scripts/notify_completion.py" "$agent" >/dev/null 2>&1 || true
     [ "$action" = "timeout" ] && continue
     sleep 0.3
     local n; n="$(unread_count "$inbox")"

@@ -1,0 +1,21 @@
+# Delegation chain for the Phase 8 real E2E — now CROSS-CLI to exercise codex too.
+#   ceo (claude/opus) -> manager (claude/sonnet) -> staff1 (claude) + staff2 (codex)
+# Proves the full delegation flow the mock cannot, AND that completion is CLI-agnostic:
+# a codex worker reports `status: done` and the watcher notifies the sink with no Stop
+# hook (codex has none). Use:
+#   JAOSUA_AGENTS_FILE=config/agents_chain.yaml bash scripts/start.sh --go
+agents:
+  - id: ceo
+    role: ceo
+    cli: claude
+  - id: manager
+    role: manager
+    cli: claude
+  - id: staff1
+    role: staff
+    index: 1
+    cli: claude
+  - id: staff2
+    role: staff
+    index: 2
+    cli: codex

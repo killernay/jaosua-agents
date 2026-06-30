@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Walking-skeleton round-trip proof (PRD Phase 1). Mock-based: no real CLI/tmux.
-# Proves the architecture end-to-end:
-#   ceo assigns -> staff1 "acts" -> emits <<DONE:task_id>> -> stop hook detects the
-#   STRUCTURED sentinel -> notifies the report-sink (manager), deduped.
-# And the keystone negative: human PROSE ("task completed"/"เสร็จแล้ว") does NOT trigger.
+# Walking-skeleton round-trip proof (PRD Phase 1, revised for CLI-agnostic completion).
+# Mock-based: no real CLI/tmux. Proves the architecture end-to-end:
+#   ceo assigns -> worker writes report `status: done` -> the CLI-AGNOSTIC completion
+#   authority (notify_completion.py) notifies the report-sink (manager), deduped.
+# Keystone negatives: a report still in_progress does NOT notify (no false trigger),
+# and completion reads a STRUCTURED field — never prose (the C1 fix).
+# Codex coverage: the SAME path is driven for a codex worker (no Stop hook involved).
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PY="$([ -x "$ROOT/.venv/bin/python3" ] && echo "$ROOT/.venv/bin/python3" || echo python3)"
@@ -12,15 +14,16 @@ cd "$ROOT"
 fail=0
 note() { printf '%s\n' "$*"; }
 check() { if [ "$1" = "$2" ]; then note "  ok: $3"; else printf '  FAIL: %s (got %q want %q)\n' "$3" "$1" "$2" >&2; fail=1; fi; }
-
-# count messages of a given type in an inbox
 count_type() { "$PY" - "$1" "$2" <<'PYEOF'
 import sys, yaml
-inbox, mtype = sys.argv[1], sys.argv[2]
-with open(inbox) as f: data = yaml.safe_load(f) or {}
-print(sum(1 for m in (data.get("messages") or []) if m.get("type") == mtype))
+with open(sys.argv[1]) as f: data = yaml.safe_load(f) or {}
+print(sum(1 for m in (data.get("messages") or []) if m.get("type") == sys.argv[2]))
 PYEOF
 }
+# drive one worker: assign a task, write its report at <status>, run completion authority
+assign() { bash scripts/inbox_write.sh "$1" "do work" task_assigned "$2" >/dev/null
+  "$PY" scripts/queue_write.py task "$1" "task_id=$3" parent_cmd=cmd_demo status=assigned >/dev/null; }
+report_status() { "$PY" scripts/queue_write.py report "$1" "task_id=$2" "status=$3" >/dev/null; }
 
 note "== init =="
 bash scripts/init_queue.sh >/dev/null
@@ -28,40 +31,43 @@ SINK="$("$PY" scripts/registry.py report-sink)"
 check "$SINK" "manager" "report-sink resolves to manager (capability flag, not name-match)"
 SINK_INBOX="queue/inbox/$SINK.yaml"
 
-note "== ceo assigns subtask_demo1 to staff1 =="
-bash scripts/inbox_write.sh staff1 "Write hello.md" task_assigned ceo >/dev/null
-"$PY" - <<'PYEOF'
-import yaml
-with open("queue/tasks/staff1.yaml") as f: t = yaml.safe_load(f)
-t.update({"task_id":"subtask_demo1","parent_cmd":"cmd_demo","status":"assigned","timestamp":"2026-06-29T20:00:00+0700"})
-with open("queue/tasks/staff1.yaml","w") as f: yaml.safe_dump(t,f,sort_keys=False)
-PYEOF
-check "$(count_type "queue/inbox/staff1.yaml" task_assigned)" "1" "staff1 received task_assigned"
+note "== ceo assigns subtask_demo1 to staff1 (claude worker) =="
+assign staff1 ceo subtask_demo1
+check "$(count_type queue/inbox/staff1.yaml task_assigned)" "1" "staff1 received task_assigned"
 
-note "== staff1 acts: writes report (status=done) and emits the sentinel =="
-"$PY" - <<'PYEOF'
-import yaml
-r = {"agent_id":"staff1","task_id":"subtask_demo1","parent_cmd":"cmd_demo",
-     "status":"done","timestamp":"2026-06-29T20:05:00+0700",
-     "result":{"summary":"hello.md written","files_modified":["hello.md"]}}
-with open("queue/reports/staff1_report.yaml","w") as f: yaml.safe_dump(r,f,sort_keys=False)
-PYEOF
-LAST_MSG='Finished writing hello.md as requested. <<DONE:subtask_demo1>>'
-printf '{"last_assistant_message": %s}' "$("$PY" -c 'import json,sys;print(json.dumps(sys.argv[1]))' "$LAST_MSG")" \
-  | JAOSUA_HOOK_AGENT_ID=staff1 bash scripts/stop_hook.sh >/dev/null
+note "== negative: report still in_progress must NOT notify =="
+report_status staff1 subtask_demo1 in_progress
+"$PY" scripts/notify_completion.py staff1 2>/dev/null
+check "$(count_type "$SINK_INBOX" report_completed)" "0" "in_progress did NOT notify (no false trigger)"
 
-check "$(count_type "$SINK_INBOX" report_completed)" "1" "sentinel -> manager got report_completed"
+note "== staff1 finishes: report status=done -> CLI-agnostic authority notifies sink =="
+report_status staff1 subtask_demo1 done
+"$PY" scripts/notify_completion.py staff1 2>/dev/null
+check "$(count_type "$SINK_INBOX" report_completed)" "1" "structured status:done -> manager got report_completed"
 
-note "== dedupe: same sentinel again must NOT double-notify =="
-printf '{"last_assistant_message": %s}' "$("$PY" -c 'import json,sys;print(json.dumps(sys.argv[1]))' "$LAST_MSG")" \
-  | JAOSUA_HOOK_AGENT_ID=staff1 bash scripts/stop_hook.sh >/dev/null
+note "== dedupe: running the authority again must NOT double-notify =="
+"$PY" scripts/notify_completion.py staff1 2>/dev/null
 check "$(count_type "$SINK_INBOX" report_completed)" "1" "no duplicate notification"
 
-note "== KEYSTONE: human prose must NOT trigger (the C1 fix) =="
-PROSE='งานเสร็จเรียบร้อยแล้วครับ — task completed, report updated.'
-printf '{"last_assistant_message": %s}' "$("$PY" -c 'import json,sys;print(json.dumps(sys.argv[1]))' "$PROSE")" \
-  | JAOSUA_HOOK_AGENT_ID=staff1 bash scripts/stop_hook.sh >/dev/null
-check "$(count_type "$SINK_INBOX" report_completed)" "1" "prose ('task completed'/'เสร็จแล้ว') did NOT notify"
+note "== CODEX coverage: a codex worker completes via the SAME path (no Stop hook) =="
+# staff6 is codex per config/agents.yaml; drive it identically
+assign staff6 manager subtask_codex1
+report_status staff6 subtask_codex1 done
+"$PY" scripts/notify_completion.py staff6 2>/dev/null
+check "$(count_type "$SINK_INBOX" report_completed)" "2" "codex worker also notified the sink (CLI-agnostic)"
+
+note "== failure path: status=failed -> error_report =="
+assign staff2 manager subtask_fail1
+report_status staff2 subtask_fail1 failed
+"$PY" scripts/notify_completion.py staff2 2>/dev/null
+check "$(count_type "$SINK_INBOX" error_report)" "1" "status:failed -> manager got error_report"
+
+note "== the claude Stop hook is just an accelerator for the same authority =="
+bash scripts/init_queue.sh >/dev/null
+assign staff1 ceo subtask_hook1
+report_status staff1 subtask_hook1 done
+printf '{"stop_hook_active": false}' | JAOSUA_HOOK_AGENT_ID=staff1 bash scripts/stop_hook.sh >/dev/null
+check "$(count_type "$SINK_INBOX" report_completed)" "1" "Stop hook drove the same notify (claude fast path)"
 
 note "== self-send guard =="
 if bash scripts/inbox_write.sh ceo "x" cmd_new ceo >/dev/null 2>&1; then

@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# stop_hook.sh — turn-end hook. Detects a STRUCTURED completion sentinel and
-# notifies the report-sink. This is the keystone fix (PRD §10.5): the reference
-# greped Japanese prose (任務完了 ...) to detect completion, which breaks silently
-# for any other wording. Here we match a fixed ASCII sentinel WE control:
-#     <<DONE:task_id>>   or   <<ERROR:task_id>>
-# Human prose NEVER triggers a notification.
+# stop_hook.sh — Claude Code turn-end hook. A claude-only ACCELERATOR for completion
+# notification: on turn end it calls the CLI-agnostic completion authority
+# (notify_completion.py), which reads this agent's report YAML `status: done|failed`
+# — a STRUCTURED field, never prose (the C1 fix) — and notifies the report-sink.
 #
-# stdin : Claude Stop-hook JSON {"last_assistant_message": "...", ...}
+# Completion does NOT depend on this hook: the inbox watcher calls the same authority
+# each cycle, so codex (which has no Stop hook) is covered identically. This hook just
+# makes claude's notification immediate instead of waiting for the next watcher tick.
+#
+# stdin : Claude Stop-hook JSON {"stop_hook_active": bool, ...}
 # env   : JAOSUA_HOOK_AGENT_ID overrides @agent_id (for tests)
 # stdout: JSON ({} approves the stop)
-set -euo pipefail
+set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PY="$([ -x "$ROOT/.venv/bin/python3" ] && echo "$ROOT/.venv/bin/python3" || echo python3)"
@@ -27,31 +29,7 @@ except Exception: d={}
 print("1" if (isinstance(d,dict) and d.get("stop_hook_active")) else "0")' 2>/dev/null || echo 0)"
 if [ "$ACTIVE" = "1" ]; then echo '{}'; exit 0; fi
 
-MSG="$(printf '%s' "$INPUT" | "$PY" -c 'import sys,json
-try:
-    d = json.loads(sys.stdin.read() or "{}")
-except Exception:
-    d = {}
-print(d.get("last_assistant_message","") if isinstance(d, dict) else "")' 2>/dev/null || true)"
-
-# Structured sentinel only — a fixed ASCII token, not human language.
-SENTINEL="$(printf '%s' "$MSG" | grep -oE '<<(DONE|ERROR):[A-Za-z0-9_]+>>' | tail -1 || true)"
-if [ -z "$SENTINEL" ]; then echo '{}'; exit 0; fi
-
-KIND="$(printf '%s' "$SENTINEL" | sed -E 's/^<<(DONE|ERROR):.*/\1/')"
-TASK_ID="$(printf '%s' "$SENTINEL" | sed -E 's/^<<(DONE|ERROR):([A-Za-z0-9_]+)>>/\2/')"
-
-SINK="$("$PY" "$ROOT/scripts/registry.py" report-sink || true)"
-# Don't self-notify (sink completing its own task goes up a level — later phase).
-if [ -z "$SINK" ] || [ "$SINK" = "$AGENT_ID" ]; then echo '{}'; exit 0; fi
-
-# Dedupe: notify a given (agent, task, kind) at most once.
-NOTIFIED_DIR="$ROOT/queue/.notified"; mkdir -p "$NOTIFIED_DIR"
-STAMP="$NOTIFIED_DIR/${AGENT_ID}_${TASK_ID}_${KIND}"
-if [ -e "$STAMP" ]; then echo '{}'; exit 0; fi
-
-if [ "$KIND" = "DONE" ]; then TYPE="report_completed"; else TYPE="error_report"; fi
-"$ROOT/scripts/inbox_write.sh" "$SINK" "$AGENT_ID reports $KIND on $TASK_ID" "$TYPE" "$AGENT_ID" >/dev/null
-: > "$STAMP"
+# Read the structured report; notify the sink on a done/failed edge (deduped). No prose.
+"$PY" "$ROOT/scripts/notify_completion.py" "$AGENT_ID" 2>/dev/null || true
 
 echo '{}'
