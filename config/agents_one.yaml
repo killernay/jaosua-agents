@@ -1,0 +1,6 @@
+# Single-agent harness for the nudge->act integration test (the never-tested link).
+agents:
+  - id: staff1
+    role: staff
+    index: 1
+    cli: claude
